@@ -33,33 +33,36 @@ public final class CalendarHotspotService extends AccessibilityService {
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
-        if (event == null || event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
-                || event.getPackageName() == null) {
+        if (event == null || event.getPackageName() == null) {
             return;
         }
 
         String packageName = event.getPackageName().toString();
 
-        // The accessibility overlay belongs to this app. Ignore its own
-        // window events: treating them as an app switch removed the overlay
-        // immediately after it was added, causing the calibration box to blink.
+        // Ignore this app's own accessibility-overlay events. Otherwise the
+        // overlay can cause a window-change event that removes itself.
         if (getPackageName().equals(packageName)) {
             return;
         }
 
+        int eventType = event.getEventType();
         if (HOME_PACKAGE.equals(packageName)) {
-            if (!homeIsForeground) {
+            // Xiaomi Home can be re-exposed after Google Calendar closes
+            // without a fresh activity-state event on some HyperOS builds.
+            // Listen to both window state and window list changes.
+            if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+                    || eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
                 homeIsForeground = true;
-                refreshOverlay();
+                ensureOverlay();
             }
-        } else {
+        } else if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             homeIsForeground = false;
             removeOverlay();
         }
     }
 
-    private void refreshOverlay() {
-        if (windowManager == null) return;
+    private void ensureOverlay() {
+        if (windowManager == null || overlay != null) return;
 
         android.content.SharedPreferences prefs =
                 getSharedPreferences(MainActivity.PREFS, MODE_PRIVATE);
@@ -70,14 +73,16 @@ public final class CalendarHotspotService extends AccessibilityService {
                 MainActivity.KEY_CALIBRATED, false);
 
         if (!homeIsForeground || (!calibrating && !calibrated)) {
-            removeOverlay();
             return;
         }
 
-        if (overlay != null) removeOverlay();
-
         if (calibrating) showCalibrationOverlay(prefs);
         else showInvisibleHotspot(prefs);
+    }
+
+    private void refreshOverlay() {
+        removeOverlay();
+        ensureOverlay();
     }
 
     private void showCalibrationOverlay(android.content.SharedPreferences prefs) {
