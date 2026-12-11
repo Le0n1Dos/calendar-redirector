@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Google Calendar для даты</string>
+    <string name="accessibility_service_name">Перехват нажатия на дату</string>
+    <string name="accessibility_description">Следит только за тем, какое приложение сейчас открыто, чтобы показывать невидимую кнопку поверх даты на рабочем столе. Не читает текст и содержимое экрана.</string>
+</resources>
