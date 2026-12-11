@@ -1,62 +1,44 @@
-# Настройка автообновлений
+# Настройка автоматических обновлений (без компьютера)
 
-Приложение проверяет публичные релизы репозитория `Le0n1Dos/calendar-hotspot-updates` и ищет asset `app-release.apk`. Номер версии берётся из тега вида `v7`, `v8`, etc.
+Репозиторий приложения одновременно используется для исходного кода и публичных APK-релизов. Приложение проверяет здесь же последний релиз и скачивает asset app-release.apk.
 
-## 1. Создать публичный репозиторий обновлений
+## Что уже сделано
 
-Создать пустой public repository:
+- Главный код приложения содержит кнопку проверки обновлений.
+- GitHub Actions собирает подписанный release APK.
+- После каждого push в main workflow публикует APK как новый GitHub Release.
+- Обновления скачиваются с публичного релиза этого репозитория.
 
-`https://github.com/new`
+## Осталось добавить два GitHub Actions secrets
 
-Имя: `calendar-hotspot-updates`
+Откройте на телефоне:
+https://github.com/Le0n1Dos/calendar-redirector/settings/secrets/actions
 
-Не добавлять README, License или .gitignore.
+Нажмите New repository secret.
 
-## 2. Создать токен на публикацию релизов
+### Secret 1
+Name: SIGNING_KEYSTORE_BASE64
 
-Создать Fine-grained personal access token в GitHub Settings → Developer settings → Personal access tokens.
+Value: вставить всё содержимое файла calendar-hotspot-release-base64.txt (получить файл у владельца проекта).
 
-Repository access: Only select repositories → `calendar-hotspot-updates`.
+### Secret 2
+Name: SIGNING_STORE_PASSWORD
 
-Repository permissions: Contents → Read and write.
+Value: пароль keystore, переданный владельцу проекта отдельно.
 
-Добавить полученный токен в приватном `calendar-redirector`:
-Settings → Secrets and variables → Actions → New repository secret.
+Секреты не являются обычными файлами репозитория и не становятся публичными.
 
-Name: `RELEASE_REPO_TOKEN`
+## Запуск первой подписанной сборки
 
-Value: токен.
+После создания обоих secrets откройте:
+https://github.com/Le0n1Dos/calendar-redirector/actions
 
-## 3. Добавить ключ подписи
+Выберите "Build and publish Calendar Hotspot APK" → Run workflow → Run workflow.
 
-Сохранить выданный владельцу файл `calendar-hotspot-release.jks` в безопасном месте. Никогда не добавлять его в Git и не загружать в публичный репозиторий.
+При успехе откройте вкладку Releases и убедитесь, что появился файл app-release.apk.
 
-Для Windows PowerShell (если файл находится в C:\platform-tools) выполнить:
+## Важное о первой установке с постоянной подписью
 
-```powershell
-[Convert]::ToBase64String([IO.File]::ReadAllBytes('C:\platform-tools\calendar-hotspot-release.jks')) | Set-Clipboard
-```
+Ранее установленные debug APK подписаны временным ключом GitHub Actions. Их нельзя обновить подписанной release-сборкой. Для первого перехода на постоянную подпись нужно один раз удалить старую версию и установить APK из нового релиза. После этого все дальнейшие версии будут иметь ту же подпись и смогут обновляться поверх предыдущей после системного подтверждения Android.
 
-В приватном `calendar-redirector` создать GitHub Actions secret:
-
-Name: `SIGNING_KEYSTORE_BASE64`
-
-Value: вставить содержимое буфера обмена.
-
-Создать ещё один secret:
-
-Name: `SIGNING_STORE_PASSWORD`
-
-Value: пароль, выданный вместе с keystore.
-
-## 4. Запуск сборки
-
-После сохранения всех трёх secrets открыть Actions → Build and publish Calendar Hotspot APK → Run workflow.
-
-Workflow соберёт APK с постоянной подписью, загрузит его в artifacts приватного репозитория и создаст публичный release в `calendar-hotspot-updates`.
-
-## Важно
-
-- Установленный ранее APK был подписан временным debug-ключом. Перед первым APK, подписанным постоянным ключом, старое приложение нужно удалить и установить новую версию заново.
-- После перехода на постоянную подпись все будущие обновления смогут устанавливаться поверх приложения после подтверждения системного установщика.
-- Файл JKS и пароль нужно сохранить в резервной копии. Потеря ключа сделает невозможным выпуск совместимых обновлений поверх уже установленной версии.
+Сохраните резервную копию keystore и пароль. Без них нельзя выпускать совместимые обновления.
