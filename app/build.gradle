@@ -2,6 +2,8 @@ plugins {
     id 'com.android.application'
 }
 
+def releaseVersionCode = (project.findProperty('releaseVersionCode') ?: '1').toInteger()
+
 android {
     namespace 'kz.calendarhotspot'
     compileSdk 35
@@ -10,12 +12,35 @@ android {
         applicationId 'kz.calendarhotspot'
         minSdk 26
         targetSdk 35
-        versionCode 1
-        versionName '1.0'
+        versionCode releaseVersionCode
+        versionName "1.0." + releaseVersionCode
+    }
+
+    signingConfigs {
+        release {
+            def keyFile = System.getenv('SIGNING_KEYSTORE_FILE')
+            if (keyFile != null && !keyFile.isEmpty()) {
+                storeFile file(keyFile)
+                storePassword System.getenv('SIGNING_STORE_PASSWORD')
+                keyAlias 'calendarhotspot'
+                keyPassword System.getenv('SIGNING_STORE_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig signingConfigs.release
+            minifyEnabled false
+        }
     }
 
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+}
+
+dependencies {
+    implementation 'androidx.core:core:1.15.0'
 }
