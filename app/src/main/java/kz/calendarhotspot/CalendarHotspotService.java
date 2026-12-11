@@ -39,11 +39,19 @@ public final class CalendarHotspotService extends AccessibilityService {
         }
 
         String packageName = event.getPackageName().toString();
-        boolean isHome = HOME_PACKAGE.equals(packageName);
 
-        if (isHome) {
-            homeIsForeground = true;
-            refreshOverlay();
+        // The accessibility overlay belongs to this app. Ignore its own
+        // window events: treating them as an app switch removed the overlay
+        // immediately after it was added, causing the calibration box to blink.
+        if (getPackageName().equals(packageName)) {
+            return;
+        }
+
+        if (HOME_PACKAGE.equals(packageName)) {
+            if (!homeIsForeground) {
+                homeIsForeground = true;
+                refreshOverlay();
+            }
         } else {
             homeIsForeground = false;
             removeOverlay();
@@ -80,7 +88,7 @@ public final class CalendarHotspotService extends AccessibilityService {
 
         FrameLayout box = new FrameLayout(this);
         GradientDrawable background = new GradientDrawable();
-        background.setColor(0xB52E74D2);
+        background.setColor(0xFF246BCE);
         background.setCornerRadius(dp(10));
         background.setStroke(dp(2), Color.WHITE);
         box.setBackground(background);
