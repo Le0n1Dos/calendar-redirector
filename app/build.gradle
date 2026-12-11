@@ -8,6 +8,10 @@ android {
     namespace 'kz.calendarhotspot'
     compileSdk 35
 
+    buildFeatures {
+        buildConfig true
+    }
+
     defaultConfig {
         applicationId 'kz.calendarhotspot'
         minSdk 26
