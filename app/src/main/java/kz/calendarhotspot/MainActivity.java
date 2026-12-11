@@ -37,7 +37,7 @@ public final class MainActivity extends Activity {
     static final String KEY_CALIBRATION_REQUESTED = "calibration_requested";
     static final String KEY_CALIBRATED = "calibrated";
 
-    private static final String UPDATE_REPO = "Le0n1Dos/calendar-hotspot-updates";
+    private static final String UPDATE_REPO = "Le0n1Dos/calendar-redirector";
     private static final String APK_ASSET_NAME = "app-release.apk";
     private static final int REQUEST_INSTALL_PERMISSION = 1201;
 
