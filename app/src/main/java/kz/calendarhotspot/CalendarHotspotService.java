@@ -33,10 +33,8 @@ public final class CalendarHotspotService extends AccessibilityService {
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
-        if (event == null || event.getPackageName() == null) return;
-        int type = event.getEventType();
-        if (type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
-                type != AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
+        if (event == null || event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+                || event.getPackageName() == null) {
             return;
         }
 
@@ -46,7 +44,7 @@ public final class CalendarHotspotService extends AccessibilityService {
         if (isHome) {
             homeIsForeground = true;
             refreshOverlay();
-        } else if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+        } else {
             homeIsForeground = false;
             removeOverlay();
         }
@@ -68,15 +66,10 @@ public final class CalendarHotspotService extends AccessibilityService {
             return;
         }
 
-        if (overlay != null) {
-            removeOverlay();
-        }
+        if (overlay != null) removeOverlay();
 
-        if (calibrating) {
-            showCalibrationOverlay(prefs);
-        } else {
-            showInvisibleHotspot(prefs);
-        }
+        if (calibrating) showCalibrationOverlay(prefs);
+        else showInvisibleHotspot(prefs);
     }
 
     private void showCalibrationOverlay(android.content.SharedPreferences prefs) {
