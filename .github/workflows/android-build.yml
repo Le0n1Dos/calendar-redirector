@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Build and publish Calendar Hotspot APK
 
 on:
   push:
@@ -31,13 +31,39 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build debug APK
-        run: gradle --no-daemon --stacktrace assembleDebug
+      - name: Decode stable signing key
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          test -n "$SIGNING_KEYSTORE_BASE64" || (echo "Missing repository secret SIGNING_KEYSTORE_BASE64"; exit 1)
+          echo "$SIGNING_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/calendar-hotspot-release.jks"
+          echo "SIGNING_KEYSTORE_FILE=$RUNNER_TEMP/calendar-hotspot-release.jks" >> "$GITHUB_ENV"
 
-      - name: Upload APK
+      - name: Build signed release APK
+        env:
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+        run: |
+          test -n "$SIGNING_STORE_PASSWORD" || (echo "Missing repository secret SIGNING_STORE_PASSWORD"; exit 1)
+          gradle --no-daemon --stacktrace assembleRelease -PreleaseVersionCode=${{ github.run_number }}
+
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: GoogleCalendarDateHotspot-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: CalendarHotspot-v${{ github.run_number }}
+          path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
+
+      - name: Publish public GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          repository: Le0n1Dos/calendar-hotspot-updates
+          token: ${{ secrets.RELEASE_REPO_TOKEN }}
+          tag_name: v${{ github.run_number }}
+          name: Calendar Hotspot v${{ github.run_number }}
+          body: |
+            Calendar Hotspot Android update.
+            Version code: ${{ github.run_number }}
+          files: app/build/outputs/apk/release/app-release.apk
+          fail_on_unmatched_files: true
