@@ -48,6 +48,7 @@ public final class MainActivity extends Activity {
     private int availableVersionCode;
     private File downloadedApk;
     private boolean checkingOrDownloading;
+    private boolean waitingForInstallPermission;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -152,9 +153,10 @@ public final class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (downloadedApk != null && downloadedApk.exists()
+        if (waitingForInstallPermission && downloadedApk != null && downloadedApk.exists()
                 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 && getPackageManager().canRequestPackageInstalls()) {
+            waitingForInstallPermission = false;
             installDownloadedApk();
         }
     }
@@ -309,6 +311,7 @@ public final class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 && !getPackageManager().canRequestPackageInstalls()) {
             status.setText("Разреши этому приложению устанавливать обновления из этого источника, затем вернись сюда.");
+            waitingForInstallPermission = true;
             Intent permission = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                     Uri.parse("package:" + getPackageName()));
             startActivityForResult(permission, REQUEST_INSTALL_PERMISSION);
@@ -331,6 +334,7 @@ public final class MainActivity extends Activity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQUEST_INSTALL_PERMISSION) {
+            waitingForInstallPermission = false;
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O
                     || getPackageManager().canRequestPackageInstalls()) {
                 installDownloadedApk();
