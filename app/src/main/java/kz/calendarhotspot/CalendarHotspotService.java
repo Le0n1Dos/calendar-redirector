@@ -29,6 +29,7 @@ public final class CalendarHotspotService extends AccessibilityService {
 
     private WindowManager windowManager;
     private View overlay;
+    private boolean overlayIsCalibration;
     private boolean homeIsForeground;
     private long suppressHomeUntilMs;
 
@@ -100,14 +101,14 @@ public final class CalendarHotspotService extends AccessibilityService {
         if (HOME_PACKAGE.equals(foregroundPackage)) {
             if (SystemClock.uptimeMillis() < suppressHomeUntilMs) {
                 homeIsForeground = false;
-                removeOverlay();
+                hideOverlay();
                 return;
             }
             homeIsForeground = true;
             ensureOverlay();
         } else {
             homeIsForeground = false;
-            removeOverlay();
+            hideOverlay();
         }
     }
 
@@ -150,7 +151,7 @@ public final class CalendarHotspotService extends AccessibilityService {
     }
 
     private void ensureOverlay() {
-        if (windowManager == null || overlay != null || !homeIsForeground) {
+        if (windowManager == null || !homeIsForeground) {
             return;
         }
 
@@ -163,9 +164,16 @@ public final class CalendarHotspotService extends AccessibilityService {
                 MainActivity.KEY_CALIBRATED, false);
 
         if (!calibrating && !calibrated) {
+            hideOverlay();
             return;
         }
 
+        if (overlay != null && overlayIsCalibration == calibrating) {
+            overlay.setVisibility(View.VISIBLE);
+            return;
+        }
+
+        removeOverlay();
         if (calibrating) {
             showCalibrationOverlay(prefs);
         } else {
@@ -185,12 +193,16 @@ public final class CalendarHotspotService extends AccessibilityService {
                 MainActivity.KEY_CALIBRATED, false);
 
         if (!homeIsForeground || (!calibrating && !calibrated)) {
-            removeOverlay();
+            hideOverlay();
             return;
         }
 
-        if (overlay != null) removeOverlay();
+        if (overlay != null && overlayIsCalibration == calibrating) {
+            overlay.setVisibility(View.VISIBLE);
+            return;
+        }
 
+        removeOverlay();
         if (calibrating) showCalibrationOverlay(prefs);
         else showInvisibleHotspot(prefs);
     }
@@ -278,6 +290,7 @@ public final class CalendarHotspotService extends AccessibilityService {
             return true;
         });
 
+        overlayIsCalibration = true;
         addOverlay(box, params);
     }
 
@@ -292,6 +305,7 @@ public final class CalendarHotspotService extends AccessibilityService {
         hotspot.setClickable(true);
         hotspot.setOnClickListener(v -> openGoogleCalendar());
 
+        overlayIsCalibration = false;
         addOverlay(hotspot, createParams(width, height, x, y));
     }
 
@@ -320,6 +334,12 @@ public final class CalendarHotspotService extends AccessibilityService {
         }
     }
 
+    private void hideOverlay() {
+        if (overlay != null) {
+            overlay.setVisibility(View.GONE);
+        }
+    }
+
     private void removeOverlay() {
         if (overlay != null && windowManager != null) {
             try {
@@ -336,7 +356,7 @@ public final class CalendarHotspotService extends AccessibilityService {
         // the short transition from the home screen to Google Calendar.
         homeIsForeground = false;
         suppressHomeUntilMs = SystemClock.uptimeMillis() + 1500;
-        removeOverlay();
+        hideOverlay();
 
         Uri uri = Uri.parse("content://com.android.calendar/view/4");
         Intent intent = new Intent(Intent.ACTION_VIEW, uri);
