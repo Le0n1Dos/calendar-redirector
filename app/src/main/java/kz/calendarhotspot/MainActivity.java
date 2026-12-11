@@ -150,17 +150,6 @@ public final class MainActivity extends Activity {
         updateServiceStatus(serviceStatus);
     }
 
-    @Override
-    protected void onResume() {
-        super.onResume();
-        if (waitingForInstallPermission && downloadedApk != null && downloadedApk.exists()
-                && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                && getPackageManager().canRequestPackageInstalls()) {
-            waitingForInstallPermission = false;
-            installDownloadedApk();
-        }
-    }
-
     private void checkForUpdates() {
         if (checkingOrDownloading) return;
         checkingOrDownloading = true;
