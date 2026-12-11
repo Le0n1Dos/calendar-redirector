@@ -272,12 +272,19 @@ public final class CalendarHotspotService extends AccessibilityService {
                     return true;
 
                 case MotionEvent.ACTION_UP:
+                    // Persist every completed drag/resize gesture immediately.
+                    // Previously dimensions were saved only on a stationary tap,
+                    // so a resize could appear applied while the hotspot kept
+                    // using older saved bounds.
+                    prefs.edit()
+                            .putInt("x_px", params.x)
+                            .putInt("y_px", params.y)
+                            .putInt("width_px", params.width)
+                            .putInt("height_px", params.height)
+                            .apply();
+
                     if (!moved[0]) {
                         prefs.edit()
-                                .putInt("x_px", params.x)
-                                .putInt("y_px", params.y)
-                                .putInt("width_px", params.width)
-                                .putInt("height_px", params.height)
                                 .putBoolean(MainActivity.KEY_CALIBRATED, true)
                                 .putBoolean(MainActivity.KEY_CALIBRATION_REQUESTED, false)
                                 .apply();
