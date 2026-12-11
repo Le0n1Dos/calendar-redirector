@@ -111,19 +111,16 @@ public final class MainActivity extends Activity {
     }
 
     private boolean isServiceEnabled() {
-        AccessibilityManager manager =
-                (AccessibilityManager) getSystemService(Context.ACCESSIBILITY_SERVICE);
-        if (manager == null) return false;
+        String enabledServices = Settings.Secure.getString(
+                getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+        if (enabledServices == null) return false;
 
-        String expected = new ComponentName(this, CalendarHotspotService.class)
-                .flattenToString();
+        ComponentName component = new ComponentName(this, CalendarHotspotService.class);
+        String longName = component.flattenToString();
+        String shortName = component.flattenToShortString();
 
-        List<AccessibilityServiceInfo> enabled =
-                manager.getEnabledAccessibilityServiceList(
-                        AccessibilityServiceInfo.FEEDBACK_ALL_MASK);
-
-        for (AccessibilityServiceInfo info : enabled) {
-            if (info.getId() != null && info.getId().equalsIgnoreCase(expected)) {
+        for (String entry : enabledServices.split(":")) {
+            if (entry.equalsIgnoreCase(longName) || entry.equalsIgnoreCase(shortName)) {
                 return true;
             }
         }
