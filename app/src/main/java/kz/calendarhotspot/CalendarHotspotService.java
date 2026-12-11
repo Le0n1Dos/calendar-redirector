@@ -33,28 +33,53 @@ public final class CalendarHotspotService extends AccessibilityService {
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
-        if (event == null || event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
-                || event.getPackageName() == null) {
+        if (event == null || event.getPackageName() == null) {
             return;
         }
 
         String packageName = event.getPackageName().toString();
 
-        // The accessibility overlay belongs to this app. Ignore its own
-        // window events: treating them as an app switch removed the overlay
-        // immediately after it was added, causing the calibration box to blink.
+        // Ignore our own accessibility-overlay window events.
         if (getPackageName().equals(packageName)) {
             return;
         }
 
+        int eventType = event.getEventType();
         if (HOME_PACKAGE.equals(packageName)) {
-            if (!homeIsForeground) {
+            // HyperOS may return to an existing launcher window without a
+            // new window-state event. Re-check the overlay on both event types.
+            if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+                    || eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
                 homeIsForeground = true;
-                refreshOverlay();
+                ensureOverlay();
             }
-        } else {
+        } else if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             homeIsForeground = false;
             removeOverlay();
+        }
+    }
+
+    private void ensureOverlay() {
+        if (windowManager == null || overlay != null || !homeIsForeground) {
+            return;
+        }
+
+        android.content.SharedPreferences prefs =
+                getSharedPreferences(MainActivity.PREFS, MODE_PRIVATE);
+
+        boolean calibrating = prefs.getBoolean(
+                MainActivity.KEY_CALIBRATION_REQUESTED, false);
+        boolean calibrated = prefs.getBoolean(
+                MainActivity.KEY_CALIBRATED, false);
+
+        if (!calibrating && !calibrated) {
+            return;
+        }
+
+        if (calibrating) {
+            showCalibrationOverlay(prefs);
+        } else {
+            showInvisibleHotspot(prefs);
         }
     }
 
@@ -217,6 +242,9 @@ public final class CalendarHotspotService extends AccessibilityService {
     }
 
     private void openGoogleCalendar() {
+        // Mark the launcher inactive before launching Calendar. This forces
+        // the overlay to be restored when HyperOS reports the launcher again.
+        homeIsForeground = false;
         removeOverlay();
 
         Uri uri = Uri.parse("content://com.android.calendar/view/4");
@@ -237,6 +265,7 @@ public final class CalendarHotspotService extends AccessibilityService {
             } catch (RuntimeException secondError) {
                 Toast.makeText(this, "Не удалось открыть Google Calendar",
                         Toast.LENGTH_LONG).show();
+                homeIsForeground = true;
                 refreshOverlay();
             }
         }
