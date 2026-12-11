@@ -7,11 +7,17 @@ import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityWindowInfo;
+import java.util.List;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -24,39 +30,123 @@ public final class CalendarHotspotService extends AccessibilityService {
     private WindowManager windowManager;
     private View overlay;
     private boolean homeIsForeground;
+    private long suppressHomeUntilMs;
+
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private Runnable pendingEventSync;
+
+    // Polling is a fallback for HyperOS builds that occasionally omit or
+    // mislabel launcher window events.
+    private final Runnable foregroundWatchdog = new Runnable() {
+        @Override
+        public void run() {
+            syncForeground(null, -1);
+            mainHandler.postDelayed(this, 350);
+        }
+    };
 
     @Override
     protected void onServiceConnected() {
         super.onServiceConnected();
         windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
+        mainHandler.removeCallbacks(foregroundWatchdog);
+        mainHandler.post(foregroundWatchdog);
     }
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
-        if (event == null || event.getPackageName() == null) {
-            return;
-        }
-
-        String packageName = event.getPackageName().toString();
-
-        // Ignore our own accessibility-overlay window events.
-        if (getPackageName().equals(packageName)) {
+        if (event == null) {
             return;
         }
 
         int eventType = event.getEventType();
-        if (HOME_PACKAGE.equals(packageName)) {
-            // HyperOS may return to an existing launcher window without a
-            // new window-state event. Re-check the overlay on both event types.
-            if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
-                    || eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
-                homeIsForeground = true;
-                ensureOverlay();
+        if (eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+                && eventType != AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
+            return;
+        }
+
+        final String eventPackage = event.getPackageName() == null
+                ? null : event.getPackageName().toString();
+
+        if (pendingEventSync != null) {
+            mainHandler.removeCallbacks(pendingEventSync);
+        }
+        pendingEventSync = () -> syncForeground(eventPackage, eventType);
+        mainHandler.postDelayed(pendingEventSync, 120);
+    }
+
+    /**
+     * Do not assume that an event sent by the launcher means that the
+     * launcher is currently visible. Read the active window's package first.
+     */
+    private void syncForeground(String fallbackPackage, int fallbackEventType) {
+        if (windowManager == null) {
+            return;
+        }
+
+        String foregroundPackage = getForegroundPackage();
+        if (foregroundPackage == null
+                && fallbackEventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            // Older/vendor builds may temporarily return no active root.
+            // Only a window-state event is a safe fallback; windows-changed
+            // events can be emitted while another app is on top.
+            foregroundPackage = fallbackPackage;
+        }
+
+        if (foregroundPackage == null) {
+            return;
+        }
+
+        if (HOME_PACKAGE.equals(foregroundPackage)) {
+            if (SystemClock.uptimeMillis() < suppressHomeUntilMs) {
+                homeIsForeground = false;
+                removeOverlay();
+                return;
             }
-        } else if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            homeIsForeground = true;
+            ensureOverlay();
+        } else {
             homeIsForeground = false;
             removeOverlay();
         }
+    }
+
+    private String getForegroundPackage() {
+        try {
+            AccessibilityNodeInfo activeRoot = getRootInActiveWindow();
+            if (activeRoot != null) {
+                CharSequence packageName = activeRoot.getPackageName();
+                String result = packageName == null ? null : packageName.toString();
+                activeRoot.recycle();
+                if (result != null && !result.isEmpty()) {
+                    return result;
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // Fall through to the active-window list.
+        }
+
+        try {
+            List<AccessibilityWindowInfo> windows = getWindows();
+            if (windows != null) {
+                for (AccessibilityWindowInfo window : windows) {
+                    if (window != null && window.isActive()) {
+                        AccessibilityNodeInfo root = window.getRoot();
+                        if (root != null) {
+                            CharSequence packageName = root.getPackageName();
+                            String result = packageName == null ? null : packageName.toString();
+                            root.recycle();
+                            if (result != null && !result.isEmpty()) {
+                                return result;
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // The next accessibility event or watchdog pass will retry.
+        }
+        return null;
     }
 
     private void ensureOverlay() {
@@ -242,9 +332,10 @@ public final class CalendarHotspotService extends AccessibilityService {
     }
 
     private void openGoogleCalendar() {
-        // Mark the launcher inactive before launching Calendar. This forces
-        // the overlay to be restored when HyperOS reports the launcher again.
+        // Do not let a delayed launcher event recreate the hotspot during
+        // the short transition from the home screen to Google Calendar.
         homeIsForeground = false;
+        suppressHomeUntilMs = SystemClock.uptimeMillis() + 1500;
         removeOverlay();
 
         Uri uri = Uri.parse("content://com.android.calendar/view/4");
@@ -265,6 +356,7 @@ public final class CalendarHotspotService extends AccessibilityService {
             } catch (RuntimeException secondError) {
                 Toast.makeText(this, "Не удалось открыть Google Calendar",
                         Toast.LENGTH_LONG).show();
+                suppressHomeUntilMs = 0;
                 homeIsForeground = true;
                 refreshOverlay();
             }
@@ -281,11 +373,16 @@ public final class CalendarHotspotService extends AccessibilityService {
 
     @Override
     public void onInterrupt() {
+        mainHandler.removeCallbacks(foregroundWatchdog);
+        if (pendingEventSync != null) mainHandler.removeCallbacks(pendingEventSync);
+        homeIsForeground = false;
         removeOverlay();
     }
 
     @Override
     public void onDestroy() {
+        mainHandler.removeCallbacks(foregroundWatchdog);
+        if (pendingEventSync != null) mainHandler.removeCallbacks(pendingEventSync);
         removeOverlay();
         super.onDestroy();
     }
